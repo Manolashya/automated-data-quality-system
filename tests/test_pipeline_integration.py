@@ -82,6 +82,7 @@ def test_complete_pipeline_execution(dirty_df, temporary_history):
         "risk_history_path",
         "mitigation_actions",
         "mitigation_actions_path",
+        "prioritized_mitigation_recommendations",
     }
 
     assert set(results.keys()) == expected_keys
@@ -94,6 +95,10 @@ def test_complete_pipeline_execution(dirty_df, temporary_history):
     assert isinstance(results["recommendations"], list)
     assert isinstance(results["alerts"], list)
     assert isinstance(results["mitigation_actions"], pd.DataFrame)
+    assert isinstance(
+        results["prioritized_mitigation_recommendations"],
+        pd.DataFrame,
+    )
     assert isinstance(results["mitigation_actions_path"], Path)
     assert results["mitigation_actions_path"].exists()
     assert results["mitigation_actions_path"].name == "mitigation_actions.csv"

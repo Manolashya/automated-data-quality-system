@@ -226,3 +226,69 @@ def test_load_rejects_csv_with_missing_columns(tmp_path):
 
     with pytest.raises(ValueError, match="missing columns"):
         load_mitigation_actions(path)
+
+
+def test_prioritized_recommendations_use_individual_priorities(tmp_path):
+    path = tmp_path / "actions.csv"
+
+    risk_result = make_risk_result(
+        prioritized_recommendations=[
+            {
+                "recommendation": "Investigate missing fields.",
+                "priority": "Urgent",
+            },
+            {
+                "recommendation": "Review duplicate records.",
+                "priority": "Medium",
+            },
+        ]
+    )
+
+    created = generate_mitigation_actions(risk_result, path)
+
+    priorities = dict(
+        zip(created["recommendation"], created["priority"])
+    )
+
+    assert priorities == {
+        "Investigate missing fields.": "Urgent",
+        "Review duplicate records.": "Medium",
+    }
+
+
+def test_prioritized_recommendations_can_be_empty(tmp_path):
+    path = tmp_path / "actions.csv"
+
+    risk_result = make_risk_result(
+        prioritized_recommendations=[]
+    )
+
+    created = generate_mitigation_actions(risk_result, path)
+
+    assert created.empty
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "prioritized_recommendations",
+    [
+        "not a list",
+        [123],
+        [{"recommendation": "", "priority": "High"}],
+        [{"recommendation": "Review data.", "priority": "Unknown"}],
+        [{"recommendation": "Review data."}],
+    ],
+)
+def test_prioritized_recommendations_reject_invalid_values(
+    tmp_path,
+    prioritized_recommendations,
+):
+    risk_result = make_risk_result(
+        prioritized_recommendations=prioritized_recommendations
+    )
+
+    with pytest.raises((TypeError, ValueError)):
+        generate_mitigation_actions(
+            risk_result,
+            tmp_path / "actions.csv",
+        )

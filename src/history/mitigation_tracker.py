@@ -100,16 +100,64 @@ def generate_mitigation_actions(
         if not recommendation.strip():
             raise ValueError("Recommendations cannot be empty")
 
+    prioritized = risk_result.get("prioritized_recommendations")
+
+    if prioritized is not None:
+        if not isinstance(prioritized, list):
+            raise TypeError(
+                "prioritized_recommendations must be a list"
+            )
+
+        recommendation_items = []
+        seen_prioritized = set()
+
+        for item in prioritized:
+            if not isinstance(item, dict):
+                raise TypeError(
+                    "Each prioritized recommendation must be a dictionary"
+                )
+
+            recommendation = item.get("recommendation")
+            priority = item.get("priority")
+
+            if not isinstance(recommendation, str):
+                raise TypeError(
+                    "Each prioritized recommendation must have "
+                    "a string recommendation"
+                )
+
+            if not recommendation.strip():
+                raise ValueError(
+                    "Prioritized recommendations cannot be empty"
+                )
+
+            if priority not in ["Low", "Medium", "High", "Urgent"]:
+                raise ValueError(
+                    "Invalid recommendation priority"
+                )
+
+            if recommendation in seen_prioritized:
+                continue
+
+            seen_prioritized.add(recommendation)
+            recommendation_items.append((recommendation, priority))
+
+    else:
+        default_priority = PRIORITY_MAP[risk_level]
+        recommendation_items = [
+            (recommendation, default_priority)
+            for recommendation in recommendations
+        ]
+
     path = Path(actions_path or DEFAULT_MITIGATION_PATH)
     actions = load_mitigation_actions(path)
 
-    priority = PRIORITY_MAP[risk_level]
     now = datetime.now(timezone.utc).isoformat()
 
     new_actions = []
     seen_recommendations = set()
 
-    for recommendation in recommendations:
+    for recommendation, priority in recommendation_items:
         if recommendation in seen_recommendations:
             continue
 

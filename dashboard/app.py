@@ -39,6 +39,9 @@ from src.history.mitigation_tracker import (
 
 
 from src.history.mitigation_effectiveness import analyze_mitigation_effectiveness
+from src.history.risk_mitigation_recommender import (
+    prioritize_mitigation_recommendations,
+)
 
 DEFAULT_DATASET = PROJECT_ROOT / "data" / "raw" / "customer_data.csv"
 PROFILE_REPORT = PROJECT_ROOT / "reports" / "profiling_report.json"
@@ -1884,13 +1887,54 @@ else:
                 for warning in risk_result["warnings"]:
                     st.warning(warning)
 
-                st.subheader("Recommended Actions")
+                st.subheader(
+                    "Prioritized Mitigation Recommendations"
+                )
 
-                for index, recommendation in enumerate(
-                    risk_result["recommendations"],
-                    start=1
-                ):
-                    st.write(f"{index}. {recommendation}")
+                existing_actions = load_mitigation_actions()
+
+                prioritized_recommendations = (
+                    prioritize_mitigation_recommendations(
+                        risk_result,
+                        existing_actions,
+                    )
+                )
+
+                if not prioritized_recommendations.empty:
+                    st.caption(
+                        "Recommendations are ranked using factor "
+                        "contribution and overall risk score. "
+                        "Existing Pending or In Progress tasks are excluded."
+                    )
+
+                    st.dataframe(
+                        prioritized_recommendations,
+                        width="stretch",
+                        hide_index=True,
+                    )
+
+                    priority_counts = (
+                        prioritized_recommendations["priority"]
+                        .value_counts()
+                    )
+
+                    priority_columns = st.columns(4)
+
+                    for column, priority in zip(
+                        priority_columns,
+                        ["Urgent", "High", "Medium", "Low"],
+                    ):
+                        column.metric(
+                            f"{priority} Priority",
+                            int(priority_counts.get(priority, 0)),
+                        )
+
+                else:
+                    st.success(
+                        "No new mitigation recommendations are pending. "
+                        "Existing open tasks may already cover the "
+                        "identified risks."
+                    )
 
                 st.caption(
                     f"Historical executions analyzed: "

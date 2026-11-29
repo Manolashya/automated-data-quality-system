@@ -11,6 +11,9 @@ from src.reporting.html_report import generate_html_report
 from src.history.history_tracker import save_quality_history
 from src.history.risk_assessor import assess_quality_risk
 from src.history.risk_history import save_risk_history
+from src.history.risk_mitigation_recommender import (
+    prioritize_mitigation_recommendations,
+)
 import src.history.mitigation_tracker as mitigation_tracker
 from src.history.history_comparator import compare_quality_history
 from src.recommendations.recommendation_engine import (
@@ -238,8 +241,25 @@ def run_pipeline(
 
         risk_history_path = save_risk_history(risk_result)
 
-        # Step 13: Generate and save risk mitigation actions
-        logger.info("Step 13: Generating mitigation actions")
+        # Step 13: Prioritize recommendations and save mitigation actions
+        logger.info("Step 13: Prioritizing mitigation recommendations")
+
+        existing_mitigation_actions = (
+            mitigation_tracker.load_mitigation_actions()
+        )
+
+        prioritized_mitigation_recommendations = (
+            prioritize_mitigation_recommendations(
+                risk_result,
+                existing_mitigation_actions,
+            )
+        )
+
+        risk_result["prioritized_recommendations"] = (
+            prioritized_mitigation_recommendations.to_dict(
+                orient="records"
+            )
+        )
 
         mitigation_actions = (
             mitigation_tracker.generate_mitigation_actions(risk_result)
@@ -276,6 +296,9 @@ def run_pipeline(
             "risk_history_path": risk_history_path,
             "mitigation_actions": mitigation_actions,
             "mitigation_actions_path": mitigation_actions_path,
+            "prioritized_mitigation_recommendations": (
+                prioritized_mitigation_recommendations
+            ),
         }
         logger.info("Data quality pipeline completed successfully")
 
