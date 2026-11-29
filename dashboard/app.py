@@ -38,6 +38,8 @@ from src.history.mitigation_tracker import (
 )
 
 
+from src.history.mitigation_effectiveness import analyze_mitigation_effectiveness
+
 DEFAULT_DATASET = PROJECT_ROOT / "data" / "raw" / "customer_data.csv"
 PROFILE_REPORT = PROJECT_ROOT / "reports" / "profiling_report.json"
 
@@ -2365,4 +2367,148 @@ except (
 ) as error:
     st.error(
         f"Could not load or update mitigation actions: {error}"
+    )
+
+
+
+# --------------------------------------------------
+# 21. Risk Mitigation Effectiveness Analysis
+# --------------------------------------------------
+
+st.header("21. Risk Mitigation Effectiveness Analysis")
+
+try:
+    effectiveness_actions = load_mitigation_actions()
+    effectiveness_history = load_risk_history()
+
+    effectiveness_results = analyze_mitigation_effectiveness(
+        effectiveness_actions,
+        effectiveness_history,
+    )
+
+    if effectiveness_results.empty:
+        st.info("No mitigation actions are available for analysis.")
+
+    else:
+        st.write(
+            "Compare risk scores before mitigation tasks were created "
+            "with the first recorded scores after task completion."
+        )
+
+        improved_count = int(
+            (effectiveness_results["effectiveness"] == "Improved").sum()
+        )
+        unchanged_count = int(
+            (effectiveness_results["effectiveness"] == "No Change").sum()
+        )
+        worsened_count = int(
+            (effectiveness_results["effectiveness"] == "Worsened").sum()
+        )
+        insufficient_count = int(
+            (
+                effectiveness_results["effectiveness"]
+                == "Insufficient Data"
+            ).sum()
+        )
+        not_completed_count = int(
+            (
+                effectiveness_results["effectiveness"]
+                == "Not Completed"
+            ).sum()
+        )
+
+        metric_columns = st.columns(5)
+
+        metric_columns[0].metric("Improved", improved_count)
+        metric_columns[1].metric("No Change", unchanged_count)
+        metric_columns[2].metric("Worsened", worsened_count)
+        metric_columns[3].metric(
+            "Insufficient Data",
+            insufficient_count,
+        )
+        metric_columns[4].metric(
+            "Not Completed",
+            not_completed_count,
+        )
+
+        evaluable_count = (
+            improved_count + unchanged_count + worsened_count
+        )
+
+        if evaluable_count:
+            improvement_rate = (
+                improved_count / evaluable_count
+            ) * 100
+
+            st.metric(
+                "Improvement Rate Among Evaluated Actions",
+                f"{improvement_rate:.1f}%",
+            )
+        else:
+            st.info(
+                "No completed actions have both before-and-after "
+                "risk assessments yet."
+            )
+
+        st.subheader("Mitigation Effectiveness Results")
+
+        display_columns = [
+            "dataset_name",
+            "status",
+            "before_risk_score",
+            "after_risk_score",
+            "risk_reduction",
+            "effectiveness",
+            "before_timestamp",
+            "after_timestamp",
+        ]
+
+        st.dataframe(
+            effectiveness_results[display_columns],
+            width="stretch",
+            hide_index=True,
+        )
+
+        evaluated_results = effectiveness_results[
+            effectiveness_results["effectiveness"].isin([
+                "Improved",
+                "No Change",
+                "Worsened",
+            ])
+        ].copy()
+
+        if not evaluated_results.empty:
+            if evaluated_results["risk_reduction"].ne(0).any():
+                st.subheader("Risk Reduction by Mitigation Action")
+
+                chart_data = evaluated_results[
+                    ["action_id", "risk_reduction"]
+                ].copy()
+
+                chart_data = chart_data.set_index("action_id")
+
+                st.bar_chart(
+                    chart_data,
+                    width="stretch",
+                )
+            else:
+                st.info(
+                    "The evaluated mitigation actions have no recorded "
+                    "risk-score change to display in the chart."
+                )
+
+        st.caption(
+            "Interpretation: A positive risk reduction means the risk "
+            "score decreased. This is an observed change, not proof that "
+            "the mitigation action alone caused the improvement."
+        )
+
+except (
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+) as error:
+    st.error(
+        f"Could not analyze mitigation effectiveness: {error}"
     )
